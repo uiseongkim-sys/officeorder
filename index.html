@@ -168,17 +168,42 @@
     <div class="top-notice">- 평일 오전 10시까지 주문 시 당일 출고됩니다. 오전 10시 이후 주문 건은 다음 영업일에 출고해드립니다.
 - 긴급 출고 요청 시, 카카오톡 문의 혹은 전화 주세요. (010 8767 4709)</div>
 
-    <!-- 1. 법인명 + 검색 -->
-    <label for="company">1) 법인명을 검색해서 선택해주세요.</label>
-    <!-- 검색창 -->
-    <input id="companySearch" class="control text-short" placeholder="법인명 또는 사업자번호 검색" autocomplete="off" />
+    <!-- 1. 법인명 + 검색 버튼 -->
+    <label for="companySearch">1) 법인명을 검색해서 선택해주세요.</label>
+
+    <!-- 검색 입력 + 버튼 묶음 -->
+    <div style="display:flex; gap:8px; max-width:300px;">
+      <input id="companySearch"
+             class="control text-short"
+             placeholder="법인명 또는 사업자번호 검색"
+             autocomplete="off" />
+      <button type="button"
+              id="companySearchBtn"
+              class="btn btn-secondary"
+              style="min-width:80px;">
+        검색
+      </button>
+    </div>
 
     <!-- 검색결과 박스 (처음에는 숨김) -->
-    <div id="companyResultBox" style="border:1px solid #ddd; border-radius:8px; max-height:200px; overflow-y:auto; display:none; margin-top:6px;"></div>
+    <div id="companyResultBox"
+         style="border:1px solid #ddd; border-radius:8px;
+                max-width:300px; max-height:200px;
+                overflow-y:auto; display:none; margin-top:6px;">
+    </div>
 
     <!-- 실제 선택된 값이 들어갈 입력칸 (읽기 전용) -->
-    <input id="company" class="control text-short" placeholder="선택된 법인명" readonly style="margin-top:10px;" />
-    <input id="bizno" class="control text-short" placeholder="선택된 사업자번호" readonly style="margin-top:6px;" />
+    <input id="company"
+           class="control text-short"
+           placeholder="선택된 법인명"
+           readonly
+           style="margin-top:10px; max-width:300px;" />
+
+    <input id="bizno"
+           class="control text-short"
+           placeholder="선택된 사업자번호"
+           readonly
+           style="margin-top:6px; max-width:300px;" />
 
 
     <!-- 2. 품목 -->
@@ -345,7 +370,7 @@ function validatePhone(phone) {
   const re = /^01([0|1|6|7|8|9])-([0-9]{3,4})-([0-9]{4})$/;
   return re.test(phone);
 }
-
+  
   async function submitOrder(){
     const company = document.getElementById('company').value.trim(); // 선택된 법인명
     const bizno   = document.getElementById('bizno').value.trim();   // 선택된 사업자번호
@@ -408,39 +433,55 @@ function validatePhone(phone) {
   function showSuccess(t){document.getElementById('msg').innerHTML=`<div class='success'>${t}</div>`;}
   function showError(t){document.getElementById('msg').innerHTML=`<div class='error'>${t}</div>`;}
 
-  // === 법인명/사업자번호 검색 ===
-  const companySearch  = document.getElementById('companySearch');
+  // === 법인명/사업자번호 검색 (버튼 클릭 방식) ===
+  const companySearch    = document.getElementById('companySearch');
+  const companySearchBtn = document.getElementById('companySearchBtn');
   const companyResultBox = document.getElementById('companyResultBox');
-  const companyInput   = document.getElementById('company'); // 선택된 법인명
-  const biznoInput     = document.getElementById('bizno');   // 선택된 사업자번호
+  const companyInput     = document.getElementById('company'); // 선택된 법인명
+  const biznoInput       = document.getElementById('bizno');   // 선택된 사업자번호
 
-  let companySearchTimer = null;
-
-  // 검색창 입력 시 서버에 검색 요청 (디바운스)
-  companySearch.addEventListener('input', function () {
-    const q = this.value.trim();
-    clearTimeout(companySearchTimer);
-
+  // 검색 버튼 클릭 시 서버에 검색 요청
+  companySearchBtn.addEventListener('click', function () {
+    const q = (companySearch.value || '').trim();
     if (!q) {
-      companyResultBox.style.display = 'none';
-      companyResultBox.innerHTML = '';
+      companyResultBox.innerHTML =
+        "<div style='padding:8px; font-size:14px;'>검색어를 입력해주세요.</div>";
+      companyResultBox.style.display = 'block';
       return;
     }
 
-    companySearchTimer = setTimeout(() => {
-      if (typeof google === 'undefined' || !google.script || !google.script.run) {
-        // 로컬 테스트 시에는 동작 안 함 (Web App 환경에서만)
-        return;
-      }
-      google.script.run
-        .withSuccessHandler(showCompanyResults)
-        .searchCorp(q);   // Code.gs 의 searchCorp 호출
-    }, 250);
+    // Web App 환경에서만 동작 (local에서는 google.script.run 없음)
+    if (typeof google === 'undefined' || !google.script || !google.script.run) {
+      companyResultBox.innerHTML =
+        "<div style='padding:8px; font-size:14px;'>검색 기능은 웹앱에서만 동작합니다.</div>";
+      companyResultBox.style.display = 'block';
+      return;
+    }
+
+    companySearchBtn.disabled = true;
+    companySearchBtn.textContent = '검색 중...';
+
+    google.script.run
+      .withSuccessHandler(function (list) {
+        showCompanyResults(list);
+        companySearchBtn.disabled = false;
+        companySearchBtn.textContent = '검색';
+      })
+      .withFailureHandler(function (err) {
+        companyResultBox.innerHTML =
+          "<div style='padding:8px; font-size:14px; color:#c92a2a;'>오류: "
+          + String(err) + "</div>";
+        companyResultBox.style.display = 'block';
+        companySearchBtn.disabled = false;
+        companySearchBtn.textContent = '검색';
+      })
+      .searchCorp(q); // Code.gs 의 searchCorp 호출
   });
 
   function showCompanyResults(list) {
     if (!list || list.length === 0) {
-      companyResultBox.innerHTML = "<div style='padding:8px; font-size:14px;'>검색 결과가 없습니다.</div>";
+      companyResultBox.innerHTML =
+        "<div style='padding:8px; font-size:14px;'>검색 결과가 없습니다.</div>";
       companyResultBox.style.display = 'block';
       return;
     }
@@ -449,34 +490,36 @@ function validatePhone(phone) {
       <div class="corp-item"
            data-name="${name}"
            data-biz="${biz}"
-           style="padding:8px 10px; cursor:pointer; border-bottom:1px solid #eee; font-size:14px;">
+           style="padding:8px 10px; cursor:pointer;
+                  border-bottom:1px solid #eee; font-size:14px;">
         <div style="font-weight:600;">${name}</div>
         <div style="color:#666; font-size:13px;">${biz}</div>
       </div>
     `).join('');
     companyResultBox.style.display = 'block';
 
-    // 항목 클릭 시 선택 처리
+    // 결과 클릭 시 선택 처리
     Array.from(companyResultBox.querySelectorAll('.corp-item')).forEach(el => {
       el.onclick = () => {
         const name = el.dataset.name;
         const biz  = el.dataset.biz;
         companyInput.value = name;
         biznoInput.value   = biz;
-        companySearch.value = name;        // 검색창에도 선택된 이름 표시
+        companySearch.value = name;    // 검색창도 선택값으로 채움
         companyResultBox.style.display = 'none';
         companyResultBox.innerHTML = '';
       };
     });
   }
 
-  // 검색결과 영역 밖을 클릭하면 닫기
+  // 검색결과 영역 밖 클릭 시 닫기
   document.addEventListener('click', e => {
-    if (!companyResultBox.contains(e.target) && e.target !== companySearch) {
+    if (!companyResultBox.contains(e.target) &&
+        e.target !== companySearch &&
+        e.target !== companySearchBtn) {
       companyResultBox.style.display = 'none';
     }
   });
-
 
   
   // 전화번호 실시간 검증
@@ -502,6 +545,7 @@ function validatePhone(phone) {
 </script>
 </body>
 </html>
+
 
 
 
